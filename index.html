@@ -2,59 +2,101 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title>Pyritohedral Polyhedron Viewer</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: 100%; height: 100%; overflow: hidden; background: #0e1116; color: #e6edf3; font-family: system-ui, -apple-system, sans-serif; }
-  canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+  html, body {
+    width: 100%; height: 100%; height: 100dvh;
+    overflow: hidden; overscroll-behavior: none;
+    background: #0e1116; color: #e6edf3;
+    font-family: system-ui, -apple-system, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+  canvas {
+    display: block; width: 100%; height: 100%;
+    cursor: grab; touch-action: none;
+    user-select: none; -webkit-user-select: none;
+  }
   canvas:active { cursor: grabbing; }
   #hud {
-    position: fixed; top: 12px; left: 12px; padding: 12px 14px;
+    position: fixed; top: 12px; left: 12px; padding: 10px 12px;
     background: rgba(18, 22, 30, 0.88); border: 1px solid rgba(255,255,255,0.12);
-    border-radius: 8px; font-size: 13px; line-height: 1.5; width: 345px;
-    backdrop-filter: blur(6px);
+    border-radius: 10px; font-size: 13px; line-height: 1.5; width: 345px;
+    max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px);
+    display: flex; flex-direction: column;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    z-index: 10;
   }
-  #hud h1 { font-size: 14px; font-weight: 600; margin-bottom: 8px; color: #fff; }
+  #hud.collapsed { padding: 6px; }
+  .hud-top {
+    display: flex; align-items: stretch; gap: 6px; flex-shrink: 0;
+  }
+  #hud:not(.collapsed) .hud-top { margin-bottom: 10px; }
+  .hud-toggle {
+    flex-shrink: 0; width: 36px; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 7px; color: #cbd5e1;
+  }
+  .hud-toggle:hover { background: rgba(255,255,255,0.12); color: #fff; }
+  .hud-toggle.active { background: #2563eb; border-color: #3b82f6; color: #fff; }
+  .hud-toggle svg { width: 17px; height: 17px; display: block; }
+  .hud-body {
+    overflow-y: auto; -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain; touch-action: pan-y;
+    flex: 1 1 auto; min-height: 0;
+  }
+  #hud.collapsed .hud-body { display: none; }
   .shape-tabs {
+    flex: 1 1 auto; min-width: 0;
     display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
-    margin-bottom: 8px; padding: 3px;
-    background: rgba(255,255,255,0.05); border-radius: 6px;
+    padding: 3px;
+    background: rgba(255,255,255,0.05); border-radius: 7px;
     border: 1px solid rgba(255,255,255,0.08);
   }
   .shape-tab {
     background: transparent; color: #9fb0c3; border: none;
-    border-radius: 4px; padding: 5px 8px; font-size: 12px; font-weight: 500;
+    border-radius: 5px; padding: 6px 8px; font-size: 12px; font-weight: 500;
     cursor: pointer; transition: background 0.15s, color 0.15s;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .shape-tab:hover { background: rgba(255,255,255,0.07); color: #e6edf3; }
   .shape-tab.active { background: #2563eb; color: #fff; }
-  .slider-box {
-    margin: 6px 0 8px; padding: 8px 9px;
-    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 6px;
+  #rectControls {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: 12px; bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    width: min(360px, calc(100vw - 24px));
+    padding: 8px 12px;
+    background: rgba(18, 22, 30, 0.88); border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 10px;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    z-index: 10;
   }
   .slider-head {
     display: flex; justify-content: space-between; align-items: center;
-    font-size: 12px; color: #cbd5e1; margin-bottom: 5px;
+    font-size: 12px; color: #cbd5e1; margin-bottom: 4px;
   }
   .slider-val {
     font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
     color: #7dd3fc; font-weight: 600;
   }
-  .slider-box input[type="range"] {
+  #rectControls input[type="range"] {
     width: 100%; accent-color: #38bdf8; cursor: pointer;
+    height: 24px; touch-action: pan-x;
   }
   .presets {
     display: flex; gap: 5px; margin-top: 6px; flex-wrap: wrap;
   }
   .presets button {
-    padding: 2px 7px; font-size: 11px; flex: 1;
+    padding: 4px 7px; font-size: 11px; flex: 1; min-width: 60px;
   }
   .hidden { display: none !important; }
   #hud .stats {
-    color: #9fb0c3; font-size: 11.5px; margin: 6px 0 8px; padding: 7px 8px;
+    color: #9fb0c3; font-size: 11.5px; margin: 2px 0 8px; padding: 7px 8px;
     background: rgba(255,255,255,0.04); border-radius: 5px; white-space: pre-line;
     font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    overflow-x: auto;
   }
   .legend {
     display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px;
@@ -62,65 +104,157 @@
   }
   .leg-item { display: flex; align-items: center; gap: 6px; }
   .swatch { width: 10px; height: 10px; border-radius: 2px; border: 1px solid rgba(255,255,255,0.25); flex-shrink: 0; }
-  #hud label.chk { display: flex; align-items: center; gap: 6px; margin: 4px 0; cursor: pointer; user-select: none; font-size: 12.5px; }
+  #hud label.chk {
+    display: flex; align-items: center; gap: 8px; margin: 4px 0;
+    cursor: pointer; user-select: none; font-size: 12.5px;
+  }
+  #hud label.chk input[type="checkbox"] {
+    width: 15px; height: 15px; flex-shrink: 0; accent-color: #38bdf8;
+  }
   #hud .btns { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
   button {
     background: #1f2937; color: #e6edf3; border: 1px solid #374151;
-    border-radius: 5px; padding: 4px 9px; font-size: 12px; cursor: pointer;
+    border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer;
+    touch-action: manipulation;
   }
   button:hover { background: #2d3b4e; }
+  button:active { background: #37475e; }
   .hint { color: #7d8b99; font-size: 11px; margin-top: 8px; }
+  #mobileHint {
+    display: none;
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: 12px; bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    padding: 6px 12px; border-radius: 999px;
+    background: rgba(18, 22, 30, 0.72); border: 1px solid rgba(255,255,255,0.1);
+    color: #9fb0c3; font-size: 11.5px; white-space: nowrap;
+    pointer-events: none; transition: opacity 0.4s ease, bottom 0.2s ease;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  }
+  body.has-bottom-slider #mobileHint {
+    bottom: 116px; bottom: calc(112px + max(8px, env(safe-area-inset-bottom, 0px)));
+  }
+  #mobileHint.fade { opacity: 0; }
+  #webglError {
+    display: none; position: fixed; inset: 0;
+    align-items: center; justify-content: center; padding: 24px;
+    text-align: center; background: #0e1116; color: #e6edf3; z-index: 100;
+  }
+  @media (max-width: 720px) {
+    #hud {
+      top: 8px; top: max(8px, env(safe-area-inset-top, 0px));
+      left: 8px; left: max(8px, env(safe-area-inset-left, 0px));
+      right: 8px; right: max(8px, env(safe-area-inset-right, 0px));
+      width: auto; max-width: 460px; margin: 0 auto;
+      padding: 8px 10px;
+      max-height: calc(100vh - 16px);
+      max-height: calc(100dvh - max(16px, env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px)));
+    }
+    body.has-bottom-slider #hud {
+      max-height: calc(100vh - 134px);
+      max-height: calc(100dvh - 126px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    }
+    #hud.collapsed { padding: 5px; }
+    .shape-tab { padding: 8px 6px; font-size: 12.5px; }
+    .hud-toggle { width: 40px; }
+    .hud-toggle svg { width: 18px; height: 18px; }
+    #rectControls {
+      left: 8px; left: max(8px, env(safe-area-inset-left, 0px));
+      right: 8px; right: max(8px, env(safe-area-inset-right, 0px));
+      bottom: 8px; bottom: max(8px, env(safe-area-inset-bottom, 0px));
+      transform: none; width: auto; max-width: 460px; margin: 0 auto;
+      padding: 8px 10px;
+    }
+    #rectControls input[type="range"] { height: 30px; }
+    .presets button { padding: 7px 6px; font-size: 12px; }
+    #hud label.chk { padding: 4px 0; font-size: 13px; }
+    #hud label.chk input[type="checkbox"] { width: 18px; height: 18px; }
+    #hud .btns button { flex: 1 1 auto; padding: 9px 10px; font-size: 13px; }
+    #mobileHint { display: block; }
+  }
+  @media (max-height: 520px) and (min-width: 560px) {
+    #hud {
+      top: 8px; top: max(8px, env(safe-area-inset-top, 0px));
+      left: 8px; left: max(8px, env(safe-area-inset-left, 0px));
+      right: auto; margin: 0;
+      width: min(320px, calc(100vw - 16px));
+      padding: 8px 10px;
+      max-height: calc(100vh - 16px);
+      max-height: calc(100dvh - max(16px, env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px)));
+    }
+    #hud.collapsed { padding: 5px; }
+    #rectControls {
+      left: 50%; right: auto; transform: translateX(-50%);
+      bottom: 8px; bottom: max(8px, env(safe-area-inset-bottom, 0px));
+      width: min(340px, calc(100vw - 16px)); margin: 0;
+    }
+    #mobileHint { display: block; }
+  }
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
+<div id="webglError">WebGL is not available on this device or browser. Please enable hardware acceleration or try another browser.</div>
 <div id="hud">
-  <h1 id="title">12-Heptagon Star-Pair Polyhedron</h1>
-
-  <div class="shape-tabs" role="tablist" aria-label="Choose shape">
-    <button class="shape-tab active" id="tabHept" role="tab" aria-selected="true">12 Heptagons</button>
-    <button class="shape-tab" id="tabRect" role="tab" aria-selected="false">12 Rectangles</button>
-  </div>
-
-  <div class="slider-box hidden" id="rectControls">
-    <div class="slider-head">
-      <span>Regular &Delta; size</span>
-      <span class="slider-val" id="triSizeVal">34%</span>
+  <div class="hud-top">
+    <div class="shape-tabs" id="shapeTabs" role="tablist" aria-label="Choose shape">
+      <button class="shape-tab active" id="tabHept" role="tab" aria-selected="true">12 Heptagons</button>
+      <button class="shape-tab" id="tabRect" role="tab" aria-selected="false">12 Rectangles</button>
     </div>
-    <input type="range" id="triSizeSlider" min="0" max="100" step="1" value="34" />
-    <div class="presets">
-      <button type="button" data-tri="0">0% Prisms</button>
-      <button type="button" data-tri="34">34%</button>
-      <button type="button" data-tri="50">50%</button>
-      <button type="button" data-tri="100">100% Octa</button>
+    <button type="button" id="btnToggleHud" class="hud-toggle active" aria-expanded="true" aria-controls="hudBody" aria-label="Toggle controls" title="Controls">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2" fill="currentColor"/>
+        <line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2" fill="currentColor"/>
+        <line x1="4" y1="18" x2="20" y2="18"/><circle cx="10" cy="18" r="2" fill="currentColor"/>
+      </svg>
+    </button>
+  </div>
+
+  <div id="hudBody" class="hud-body">
+    <div class="stats" id="stats">Loading...</div>
+
+    <div class="legend" id="legend"></div>
+
+    <label class="chk"><input type="checkbox" id="chkFaces" checked /> Show solid faces</label>
+    <label class="chk"><input type="checkbox" id="chkColorType" checked /> Color by face type (uncheck = paper white)</label>
+    <label class="chk"><input type="checkbox" id="chkEdges" checked /> Show edges</label>
+    <label class="chk" id="rowBridgeDiag"><input type="checkbox" id="chkBridgeDiag" checked /> Show bridge diagonals (star split)</label>
+    <label class="chk"><input type="checkbox" id="chkVerts" /> <span id="lblVerts">Show 60 vertices</span></label>
+    <label class="chk"><input type="checkbox" id="chkAxes" /> Show XYZ axes</label>
+
+    <div class="btns">
+      <button id="btnReset">Reset view</button>
+      <button id="btnSpin">Stop spin</button>
+      <button id="btnObj">Download OBJ</button>
     </div>
+    <div class="hint" id="hint">Left-drag: rotate &bull; Right-drag / Shift+drag: pan &bull; Wheel: zoom</div>
   </div>
-
-  <div class="stats" id="stats">Loading...</div>
-
-  <div class="legend" id="legend"></div>
-
-  <label class="chk"><input type="checkbox" id="chkFaces" checked /> Show solid faces</label>
-  <label class="chk"><input type="checkbox" id="chkColorType" checked /> Color by face type (uncheck = paper white)</label>
-  <label class="chk"><input type="checkbox" id="chkEdges" checked /> Show edges</label>
-  <label class="chk" id="rowBridgeDiag"><input type="checkbox" id="chkBridgeDiag" checked /> Show bridge diagonals (star split)</label>
-  <label class="chk"><input type="checkbox" id="chkVerts" /> <span id="lblVerts">Show 60 vertices</span></label>
-  <label class="chk"><input type="checkbox" id="chkAxes" /> Show XYZ axes</label>
-
-  <div class="btns">
-    <button id="btnReset">Reset view</button>
-    <button id="btnSpin">Stop spin</button>
-    <button id="btnObj">Download OBJ</button>
-  </div>
-  <div class="hint">Left-drag: rotate &bull; Right-drag / Shift+drag: pan &bull; Wheel: zoom</div>
 </div>
+
+<div class="slider-box hidden" id="rectControls">
+  <div class="slider-head">
+    <span>Regular &Delta; size</span>
+    <span class="slider-val" id="triSizeVal">34%</span>
+  </div>
+  <input type="range" id="triSizeSlider" min="0" max="100" step="1" value="34" />
+  <div class="presets">
+    <button type="button" data-tri="0">0% Prisms</button>
+    <button type="button" data-tri="34">34%</button>
+    <button type="button" data-tri="50">50%</button>
+    <button type="button" data-tri="100">100% Octa</button>
+  </div>
+</div>
+<div id="mobileHint">1 finger: rotate &bull; 2 fingers: zoom &amp; pan</div>
 
 <script>
 const MESH = {"symmetry": "Pyritohedral Th (order 24)", "verts": [[-1.445938, 1.683028, -0.124277], [-1.833909, 1.105678, 0.594156], [-1.431508, 0.848733, 1.472821], [-0.541753, 1.105678, 1.850067], [0.165354, 1.683028, 1.441818], [0.157346, 2.146027, 0.555496], [-0.559746, 2.146027, -0.141482], [1.445938, -1.683028, 0.124277], [0.559746, -2.146027, 0.141482], [-0.157346, -2.146027, -0.555496], [-0.165354, -1.683028, -1.441818], [0.541753, -1.105678, -1.850067], [1.431508, -0.848733, -1.472821], [1.833909, -1.105678, -0.594156], [-1.445938, 0.678179, -1.545349], [-0.559746, 0.848733, -1.976133], [0.157346, 0.191616, -2.208459], [0.165354, -0.79835, -2.067381], [-0.541753, -1.3757, -1.659132], [-1.431508, -1.105678, -1.291134], [-1.833909, -0.191616, -1.240495], [1.445938, -0.678179, 1.545349], [1.833909, 0.191616, 1.240495], [1.431508, 1.105678, 1.291134], [0.541753, 1.3757, 1.659132], [-0.165354, 0.79835, 2.067381], [-0.157346, -0.191616, 2.208459], [0.559746, -0.848733, 1.976133], [0.830596, 1.683028, -1.190081], [0.4024, 1.105678, -1.88529], [-1.331328, 1.105678, -1.394205], [-1.331328, 1.683028, -0.577708], [0.4024, 2.146027, -0.414014], [2.061281, 0.678179, -0.479545], [1.991255, 0.848733, 0.503312], [1.707727, -0.79835, 1.176891], [1.707727, -1.3757, 0.360395], [1.991255, -0.191616, -0.967964], [-2.061281, -0.678179, 0.479545], [-1.991255, 0.191616, 0.967964], [-1.707727, 1.3757, -0.360395], [-1.707727, 0.79835, -1.176891], [-1.991255, -0.848733, -0.503312], [-0.830596, -1.683028, 1.190081], [-0.4024, -2.146027, 0.414014], [1.331328, -1.683028, 0.577708], [1.331328, -1.105678, 1.394205], [-0.4024, -1.105678, 1.88529], [0.615342, 1.683028, 1.314358], [1.873081, 1.105678, -0.455862], [1.165974, 1.683028, -0.86411], [0.615342, -0.678179, -2.024894], [1.165974, 1.3757, -1.298738], [1.873081, 0.79835, -0.89049], [-0.615342, -1.683028, -1.314358], [-1.165974, -1.683028, 0.86411], [-1.873081, -1.105678, 0.455862], [-0.615342, 0.678179, 2.024894], [-1.873081, -0.79835, 0.89049], [-1.165974, -1.3757, 1.298738]], "hepts": [[0, 1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12, 13], [14, 15, 16, 17, 18, 19, 20], [21, 22, 23, 24, 25, 26, 27], [28, 29, 15, 30, 31, 6, 32], [33, 34, 22, 35, 36, 13, 37], [38, 39, 1, 40, 41, 20, 42], [43, 44, 8, 45, 46, 27, 47], [48, 23, 34, 49, 50, 32, 5], [51, 16, 29, 52, 53, 37, 12], [54, 9, 44, 55, 56, 42, 19], [57, 2, 39, 58, 59, 47, 26]], "big_tris": [[32, 6, 5], [37, 13, 12], [42, 20, 19], [47, 27, 26], [2, 1, 39], [9, 8, 44], [16, 15, 29], [23, 22, 34]], "small_tris": [[4, 24, 48], [11, 17, 51], [18, 10, 54], [25, 3, 57], [31, 40, 0], [36, 45, 7], [41, 30, 14], [46, 35, 21], [50, 52, 28], [53, 49, 33], [56, 58, 38], [59, 55, 43]], "elong_side": [[5, 4, 48], [12, 11, 51], [19, 18, 54], [26, 25, 57], [6, 31, 0], [13, 36, 7], [20, 41, 14], [27, 46, 21], [32, 50, 28], [37, 53, 33], [42, 56, 38], [47, 59, 43], [57, 3, 2], [54, 10, 9], [51, 17, 16], [48, 24, 23], [14, 30, 15], [21, 35, 22], [0, 40, 1], [7, 45, 8], [33, 49, 34], [28, 52, 29], [43, 55, 44], [38, 58, 39]], "elong_bridge": [[24, 4, 3], [17, 11, 10], [10, 18, 17], [3, 25, 24], [40, 31, 30], [45, 36, 35], [30, 41, 40], [35, 46, 45], [52, 50, 49], [49, 53, 52], [58, 56, 55], [55, 59, 58]], "outer_edges": [[0, 1], [0, 6], [0, 31], [0, 40], [1, 2], [1, 39], [1, 40], [2, 3], [2, 39], [2, 57], [3, 4], [3, 25], [3, 57], [4, 5], [4, 24], [4, 48], [5, 6], [5, 32], [5, 48], [6, 31], [6, 32], [7, 8], [7, 13], [7, 36], [7, 45], [8, 9], [8, 44], [8, 45], [9, 10], [9, 44], [9, 54], [10, 11], [10, 18], [10, 54], [11, 12], [11, 17], [11, 51], [12, 13], [12, 37], [12, 51], [13, 36], [13, 37], [14, 15], [14, 20], [14, 30], [14, 41], [15, 16], [15, 29], [15, 30], [16, 17], [16, 29], [16, 51], [17, 18], [17, 51], [18, 19], [18, 54], [19, 20], [19, 42], [19, 54], [20, 41], [20, 42], [21, 22], [21, 27], [21, 35], [21, 46], [22, 23], [22, 34], [22, 35], [23, 24], [23, 34], [23, 48], [24, 25], [24, 48], [25, 26], [25, 57], [26, 27], [26, 47], [26, 57], [27, 46], [27, 47], [28, 29], [28, 32], [28, 50], [28, 52], [29, 52], [30, 31], [30, 41], [31, 40], [32, 50], [33, 34], [33, 37], [33, 49], [33, 53], [34, 49], [35, 36], [35, 46], [36, 45], [37, 53], [38, 39], [38, 42], [38, 56], [38, 58], [39, 58], [40, 41], [42, 56], [43, 44], [43, 47], [43, 55], [43, 59], [44, 55], [45, 46], [47, 59], [49, 50], [49, 53], [50, 52], [52, 53], [55, 56], [55, 59], [56, 58], [58, 59]], "bridge_diags": [[3, 24], [10, 17], [30, 40], [35, 45], [49, 52], [55, 58]], "stats": {"V": 60, "E": 126, "F": 68, "euler": 2, "bad_edges": 0, "r_min": 2.22233, "r_max": 2.22233, "hept_ang_min": 128.57, "hept_ang_max": 128.57, "small_tri_edges": [0.4677, 0.4677, 0.5323], "elong_side_edges": [0.4677, 1.0, 1.0], "elong_bridge_edges": [0.5323, 1.0, 1.1329]}};
 
 const canvas = document.getElementById("gl");
-const gl = canvas.getContext("webgl", { antialias: true });
-if (!gl) alert("WebGL not supported");
+const gl = canvas.getContext("webgl", { antialias: true, alpha: false, powerPreference: "high-performance" })
+  || canvas.getContext("experimental-webgl", { antialias: true });
+if (!gl) {
+  document.getElementById("webglError").style.display = "flex";
+  throw new Error("WebGL not supported");
+}
 
 const faceVS = `
   attribute vec3 aPos;
@@ -433,7 +567,10 @@ function uploadSimple(obj, arr, strideFloats) {
   obj.count = arr.length / strideFloats;
 }
 
-const titleEl = document.getElementById("title");
+const hudEl = document.getElementById("hud");
+const btnToggleHud = document.getElementById("btnToggleHud");
+const hintEl = document.getElementById("hint");
+const mobileHintEl = document.getElementById("mobileHint");
 const statsEl = document.getElementById("stats");
 const legendEl = document.getElementById("legend");
 const tabHept = document.getElementById("tabHept");
@@ -450,6 +587,23 @@ const chkEdges = document.getElementById("chkEdges");
 const chkBridgeDiag = document.getElementById("chkBridgeDiag");
 const chkVerts = document.getElementById("chkVerts");
 const chkAxes = document.getElementById("chkAxes");
+
+function setHudCollapsed(collapsed) {
+  hudEl.classList.toggle("collapsed", collapsed);
+  btnToggleHud.classList.toggle("active", !collapsed);
+  btnToggleHud.setAttribute("aria-expanded", String(!collapsed));
+  btnToggleHud.setAttribute("aria-label", collapsed ? "Show controls" : "Hide controls");
+  btnToggleHud.title = collapsed ? "Show controls" : "Hide controls";
+}
+btnToggleHud.addEventListener("click", () => {
+  setHudCollapsed(!hudEl.classList.contains("collapsed"));
+});
+const isCompactScreen = window.matchMedia("(max-width: 720px), (max-height: 520px)").matches;
+const isTouchDevice = window.matchMedia("(pointer: coarse)").matches || ("ontouchstart" in window);
+if (isCompactScreen) setHudCollapsed(true);
+if (isTouchDevice) {
+  hintEl.textContent = "1 finger: rotate \u2022 2 fingers: zoom & pan";
+}
 
 let currentShape = "hept"; // "hept" | "rect"
 let rectTriPct = 34;
@@ -523,7 +677,6 @@ function buildGeometry() {
     uploadSimple(outerEdgeBuf, packEdges(verts, MESH.outer_edges), 3);
     uploadSimple(bridgeEdgeBuf, packEdges(verts, MESH.bridge_diags), 3);
 
-    titleEl.textContent = "12-Heptagon Star-Pair Polyhedron";
     legendEl.innerHTML =
       `<div class="leg-item"><span class="swatch" style="background:#427ad6;"></span>Heptagons (12)</div>` +
       `<div class="leg-item"><span class="swatch" style="background:#70b36e;"></span>Regular &Delta; (8)</div>` +
@@ -532,6 +685,7 @@ function buildGeometry() {
     lblVerts.textContent = `Show ${MESH.stats.V} vertices`;
     rowBridgeDiag.classList.remove("hidden");
     rectControls.classList.add("hidden");
+    document.body.classList.remove("has-bottom-slider");
 
     const st = MESH.stats;
     statsEl.textContent =
@@ -554,7 +708,6 @@ function buildGeometry() {
     uploadSimple(bridgeEdgeBuf, new Float32Array(0), 3);
 
     const st = currentRectMesh.stats;
-    titleEl.textContent = "12-Rectangle Octahedron-Prism";
     legendEl.innerHTML =
       `<div class="leg-item"><span class="swatch" style="background:#427ad6;"></span>Rectangles (${st.nRects})</div>` +
       `<div class="leg-item"><span class="swatch" style="background:#70b36e;"></span>Regular &Delta; (${st.nGreens})</div>` +
@@ -562,6 +715,7 @@ function buildGeometry() {
     lblVerts.textContent = `Show ${st.V} vertices`;
     rowBridgeDiag.classList.add("hidden");
     rectControls.classList.remove("hidden");
+    document.body.classList.add("has-bottom-slider");
     triSizeVal.textContent = `${st.sPct}%`;
 
     const modeLabel =
@@ -667,11 +821,14 @@ document.getElementById("btnObj").onclick = () => {
     filename = `rect_octa_polyhedron_${rm.stats.sPct}pct.obj`;
   }
   const blob = new Blob([lines.join("\n") + "\n"], { type: "text/plain" });
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
+  a.href = url;
   a.download = filename;
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(a.href);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
 function mul4(a, b) {
@@ -690,36 +847,123 @@ function rotX(a) { const c = Math.cos(a), s = Math.sin(a); return new Float32Arr
 function translate(x, y, z) { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]); }
 function mat3FromMat4(m) { return new Float32Array([m[0],m[1],m[2], m[4],m[5],m[6], m[8],m[9],m[10]]); }
 
+function getEffectiveDist() {
+  const aspect = Math.max(1, canvas.clientWidth) / Math.max(1, canvas.clientHeight);
+  return dist / Math.min(1, aspect);
+}
+function getWorldPerPx() {
+  return (2 * getEffectiveDist() * Math.tan(Math.PI / 8)) / Math.max(1, canvas.clientHeight);
+}
+
+const activePointers = new Map();
 let dragging = false, panMode = false, lx = 0, ly = 0;
+let pinchDist = 0, pinchMidX = 0, pinchMidY = 0;
+let hintDismissed = false;
+
+function dismissMobileHint() {
+  if (!hintDismissed && mobileHintEl) {
+    hintDismissed = true;
+    mobileHintEl.classList.add("fade");
+  }
+}
+
+function initPinchState() {
+  const pts = Array.from(activePointers.values());
+  if (pts.length < 2) return;
+  pinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+  pinchMidX = (pts[0].x + pts[1].x) * 0.5;
+  pinchMidY = (pts[0].y + pts[1].y) * 0.5;
+}
+
 canvas.addEventListener("contextmenu", e => e.preventDefault());
-canvas.addEventListener("mousedown", e => {
+canvas.addEventListener("touchmove", e => e.preventDefault(), { passive: false });
+canvas.addEventListener("gesturestart", e => e.preventDefault(), { passive: false });
+canvas.addEventListener("gesturechange", e => e.preventDefault(), { passive: false });
+
+canvas.addEventListener("pointerdown", e => {
+  if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1 && e.button !== 2) return;
+  e.preventDefault();
+  dismissMobileHint();
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
   dragging = true;
-  panMode = (e.button === 2) || e.shiftKey;
-  lx = e.clientX; ly = e.clientY;
-});
-window.addEventListener("mouseup", () => { dragging = false; });
-window.addEventListener("mousemove", e => {
-  if (!dragging) return;
-  const dx = e.clientX - lx, dy = e.clientY - ly;
-  lx = e.clientX; ly = e.clientY;
-  if (panMode) {
-    const scale = dist * 0.0014;
-    panX += dx * scale; panY -= dy * scale;
-  } else {
-    yaw += dx * 0.0065;
-    pitch = Math.max(-1.55, Math.min(1.55, pitch + dy * 0.0065));
+  if (activePointers.size === 1) {
+    panMode = (e.pointerType === "mouse") && (e.button === 2 || e.button === 1 || e.shiftKey);
+    lx = e.clientX; ly = e.clientY;
+  } else if (activePointers.size === 2) {
+    panMode = false;
+    initPinchState();
   }
 });
+
+canvas.addEventListener("pointermove", e => {
+  const p = activePointers.get(e.pointerId);
+  if (!p) return;
+  e.preventDefault();
+  p.x = e.clientX;
+  p.y = e.clientY;
+
+  if (activePointers.size === 1) {
+    const dx = e.clientX - lx, dy = e.clientY - ly;
+    lx = e.clientX; ly = e.clientY;
+    if (panMode) {
+      const scale = getWorldPerPx();
+      panX += dx * scale;
+      panY -= dy * scale;
+    } else {
+      const rotSens = e.pointerType === "touch" ? 0.008 : 0.0065;
+      yaw += dx * rotSens;
+      pitch = Math.max(-1.55, Math.min(1.55, pitch + dy * rotSens));
+    }
+  } else if (activePointers.size >= 2) {
+    const pts = Array.from(activePointers.values());
+    const d = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    const mx = (pts[0].x + pts[1].x) * 0.5;
+    const my = (pts[0].y + pts[1].y) * 0.5;
+    if (pinchDist > 1 && d > 1) {
+      dist *= pinchDist / d;
+      dist = Math.max(0.8, Math.min(currentRadius * 18, dist));
+    }
+    const scale = getWorldPerPx();
+    panX += (mx - pinchMidX) * scale;
+    panY -= (my - pinchMidY) * scale;
+    pinchDist = d;
+    pinchMidX = mx;
+    pinchMidY = my;
+  }
+});
+
+function releasePointer(e) {
+  if (!activePointers.has(e.pointerId)) return;
+  activePointers.delete(e.pointerId);
+  if (activePointers.size === 0) {
+    dragging = false;
+    panMode = false;
+  } else if (activePointers.size === 1) {
+    const rem = activePointers.values().next().value;
+    lx = rem.x; ly = rem.y;
+    panMode = false;
+  } else {
+    initPinchState();
+  }
+}
+canvas.addEventListener("pointerup", releasePointer);
+canvas.addEventListener("pointercancel", releasePointer);
+canvas.addEventListener("lostpointercapture", releasePointer);
+window.addEventListener("pointerup", releasePointer);
+window.addEventListener("pointercancel", releasePointer);
+
 canvas.addEventListener("wheel", e => {
   e.preventDefault();
   dist *= Math.exp(e.deltaY * 0.0011);
   dist = Math.max(0.8, Math.min(currentRadius * 18, dist));
 }, { passive: false });
 
+let currentDpr = 1;
 function resize() {
-  const dpr = window.devicePixelRatio || 1;
-  const w = Math.floor(canvas.clientWidth * dpr);
-  const h = Math.floor(canvas.clientHeight * dpr);
+  currentDpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(1, Math.floor(canvas.clientWidth * currentDpr));
+  const h = Math.max(1, Math.floor(canvas.clientHeight * currentDpr));
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w; canvas.height = h;
     gl.viewport(0, 0, w, h);
@@ -753,9 +997,10 @@ function frame() {
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
   const aspect = canvas.width / Math.max(1, canvas.height);
-  const proj = perspective(Math.PI / 4, aspect, 0.05, 100.0);
+  const effDist = dist / Math.min(1, aspect);
+  const proj = perspective(Math.PI / 4, aspect, 0.1, 300.0);
   const rot = mul4(rotX(pitch), rotY(yaw));
-  const view = mul4(translate(panX, panY, -dist), rot);
+  const view = mul4(translate(panX, panY, -effDist), rot);
   const mvp = mul4(proj, view);
 
   if (chkAxes.checked) {
@@ -795,7 +1040,7 @@ function frame() {
   }
 
   if (chkVerts.checked) {
-    drawLines(vertBuf, gl.POINTS, [1.0, 0.95, 0.45, 0.95], mvp, 5.5);
+    drawLines(vertBuf, gl.POINTS, [1.0, 0.95, 0.45, 0.95], mvp, 5.5 * currentDpr);
   }
 
   requestAnimationFrame(frame);
